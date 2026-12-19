@@ -9,6 +9,13 @@ setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url)
 export default function Map() { 
     const containerRef = useRef<HTMLDivElement>(null); 
 
+    const loadSvg = async (url: string) => {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        return image;
+    };
+
     useEffect(() => { 
         if (!containerRef.current) { 
             return; 
@@ -21,9 +28,10 @@ export default function Map() {
             zoom: 5.5,
         }); 
 
-        const marker = new Marker(); 
+        
+        map.on("load", async () => { 
+            map.addImage("custom-marker", await loadSvg("/icons/marker.svg")); 
 
-        map.on("load", () => { 
             map.addSource("country", {
                 "type": "geojson", 
                 "data": "/data/country.geojson"
@@ -38,6 +46,11 @@ export default function Map() {
             map.addSource("states", {
                 "type": "geojson", 
                 "data": "/data/states.geojson"
+            }); 
+
+            map.addSource("locations", {
+                "type": "geojson", 
+                "data": "/data/locations.geojson"
             }); 
 
             map.addLayer({
@@ -69,8 +82,20 @@ export default function Map() {
                     "line-width": 1.5, 
                 },
             });
+
+            map.addLayer({
+                "id": "locations-markers", 
+                "type": "symbol", 
+                "source": "locations", 
+                "layout": {
+                    "icon-image": "custom-marker",
+                    "icon-anchor": "bottom", 
+                    "icon-offset": [0, 6], 
+                    "icon-allow-overlap": true,
+                },
+            });            
         });
-        
+  
         return () => map.remove(); 
     }, []);
 
