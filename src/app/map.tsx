@@ -1,13 +1,22 @@
 "use client"
 
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { MapLibreMap, NavigationControl, setWorkerUrl } from "maplibre-gl";
+import { MapLibreMap, NavigationControl, Popup, setWorkerUrl } from "maplibre-gl";
 import { useEffect, useRef } from "react";
+import type { TState } from '@/types/state';
+import { MALAYSIA_BOUNDS } from '@/data/states';
 
 setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
 
-export default function Map() { 
-    const containerRef = useRef<HTMLDivElement>(null); 
+type TMapProps = {
+    selectedState: TState;
+};
+
+export default function Map({
+    selectedState
+}: TMapProps) {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const mapRef = useRef<MapLibreMap | null>(null);
 
     const loadSvg = async (url: string) => {
         const image = new Image();
@@ -24,14 +33,24 @@ export default function Map() {
         const map = new MapLibreMap({ 
             container: containerRef.current, 
             style: "https://tiles.openfreemap.org/styles/positron", 
-            center: [109.46, 4.12],
-            zoom: 5.5,
-            minZoom: 5.5,
-            maxBounds: [
-                [98.04, -2.13],
-                [120.88, 10.32],
-            ],
+            bounds: MALAYSIA_BOUNDS,
+            fitBoundsOptions: { padding: 60 },
+            // disable rotation with mouse and any tilt
+            dragRotate: false, 
+            pitchWithRotate: false, 
+            touchPitch: false, 
+            maxPitch: 0 
         }); 
+
+        mapRef.current = map;
+
+        // disable rotation with finger twist and keyboard
+        map.touchZoomRotate.disableRotation();
+        map.keyboard.disableRotation();
+
+        // limit zooming out or panning beyond the initial view
+        map.setMinZoom(map.getZoom());
+        map.setMaxBounds(map.getBounds());
 
         map.on("load", async () => { 
             map.addControl(new NavigationControl({
@@ -136,14 +155,65 @@ export default function Map() {
                         // zoom 12: full size
                         12, 1
                     ],
-                    "icon-anchor": "bottom", 
+                    "icon-anchor": "bottom",
                     "icon-allow-overlap": true,
                 },
-            });            
+            });
+
+            ["locations-dots", "locations-markers"].forEach((layerId) => {
+                map.on("click", layerId, (event) => {
+                    const feature = event.features?.[0];
+
+                    if (!feature || feature.geometry.type !== "Point") {
+                        return;
+                    }
+
+                    const { name } = feature.properties; 
+
+                    if (typeof name !== "string") { 
+                        return;
+                    }
+
+                    const pinScale = Math.min(Math.max(0.5 + (map.getZoom() - 7) * 0.1, 0.5), 1);
+                    const offset = layerId === "locations-markers" ? 42 * pinScale : 6;
+                        
+                    const [longitude, latitude] = feature.geometry.coordinates; 
+
+                    new Popup({ 
+                        closeButton: false, 
+                        offset, 
+                        className: "font-sans font-semibold",
+                    })
+                        .setLngLat([longitude, latitude])
+                        .setText(name)
+                        .addTo(map);
+                });
+
+                map.on("mouseenter", layerId, () => {
+                    map.getCanvas().style.cursor = "pointer";
+                });
+
+                map.on("mouseleave", layerId, () => {
+                    map.getCanvas().style.cursor = "";
+                });
+            });
         });
   
-        return () => map.remove(); 
+        return () => {
+            map.remove();
+            mapRef.current = null;
+        };
     }, []);
+
+    useEffect(() => {
+        const map = mapRef.current;
+
+        if (!map) {
+            return;
+        }
+
+        map.fitBounds(selectedState.bounds, { padding: 60 });
+    }, [selectedState]);
 
     return (
         <div ref={containerRef} className="h-dvh"/>
