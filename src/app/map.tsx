@@ -1,7 +1,7 @@
 "use client"
 
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { MapLibreMap, Marker, setWorkerUrl } from "maplibre-gl";
+import { MapLibreMap, NavigationControl, setWorkerUrl } from "maplibre-gl";
 import { useEffect, useRef } from "react";
 
 setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
@@ -24,14 +24,24 @@ export default function Map() {
         const map = new MapLibreMap({ 
             container: containerRef.current, 
             style: "https://tiles.openfreemap.org/styles/positron", 
-            center: [107.74364813741876, 3.84065959940273], 
+            center: [109.46, 4.12],
             zoom: 5.5,
+            minZoom: 5.5,
+            maxBounds: [
+                [98.04, -2.13],
+                [120.88, 10.32],
+            ],
         }); 
 
-        
         map.on("load", async () => { 
+            map.addControl(new NavigationControl({
+                showZoom: true,
+                showCompass: false
+            }));
+
             map.addImage("custom-marker", await loadSvg("/icons/marker.svg")); 
 
+            // Unused for now
             map.addSource("country", {
                 "type": "geojson", 
                 "data": "/data/country.geojson"
@@ -82,15 +92,51 @@ export default function Map() {
                     "line-width": 1.5, 
                 },
             });
+            
+            map.addLayer({
+                "id": "locations-dots", 
+                "type": "circle", 
+                "source": "locations",
+                "maxzoom": 7,  
+                "paint": {
+                    "circle-radius": [
+                        // grow the dots smoothly
+                        "interpolate", 
+                        // linear rate 
+                        ["linear"], 
+                        // based on the zoom level 
+                        ["zoom"], 
+                        // zoom 5: 2px 
+                        5, 2,
+                        // zoom 7: 4px 
+                        7, 4
+                    ],
+                    "circle-color": "#EA4335", 
+                    "circle-stroke-color": "#FFFFFF", 
+                    "circle-stroke-width": 1 
+                },
+            });
 
             map.addLayer({
                 "id": "locations-markers", 
                 "type": "symbol", 
                 "source": "locations", 
+                "minzoom": 7, 
                 "layout": {
                     "icon-image": "custom-marker",
+                    "icon-size": [
+                        // grow the markers smoothly 
+                        "interpolate", 
+                        // linear rate 
+                        ["linear"], 
+                        // based on the zoom level 
+                        ["zoom"], 
+                        // zoom 7: half size  
+                        7, 0.5,
+                        // zoom 12: full size
+                        12, 1
+                    ],
                     "icon-anchor": "bottom", 
-                    "icon-offset": [0, 6], 
                     "icon-allow-overlap": true,
                 },
             });            
