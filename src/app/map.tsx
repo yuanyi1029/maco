@@ -6,16 +6,14 @@ import { useEffect, useRef } from "react";
 import type { TLocation } from '@/types/location';
 import type { TState } from '@/types/state';
 import { MALAYSIA_BOUNDS, MALAYSIA_CODE } from '@/data/states';
+import { addStateLayers, highlightStateLayers, MAP_STYLE } from '@/lib/map-layers';
 
 setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
 
 const highlightState = (map: MapLibreMap, code: number) => {
     const isMalaysia = code === MALAYSIA_CODE;
 
-    map.setFilter("states-dim", isMalaysia
-        ? ["==", ["get", "code_state"], MALAYSIA_CODE]
-        : ["!=", ["get", "code_state"], code]);
-    map.setFilter("states-highlight", ["==", ["get", "code_state"], code]);
+    highlightStateLayers(map, code);
 
     map.setPaintProperty("locations-dots", "circle-opacity",
         isMalaysia ? 1 : ["case", ["==", ["get", "code_state"], code], 1, 0.2]);
@@ -72,7 +70,7 @@ export default function Map({
 
         const map = new MapLibreMap({ 
             container: containerRef.current, 
-            style: "https://tiles.openfreemap.org/styles/positron", 
+            style: MAP_STYLE, 
             bounds: MALAYSIA_BOUNDS,
             fitBoundsOptions: { padding: 20 },
             // disable rotation with mouse and any tilt
@@ -106,71 +104,12 @@ export default function Map({
                 "data": "/data/country.geojson"
             }); 
 
-            map.addSource("mask", {
-                "type": "geojson", 
-                "data": "/data/mask.geojson",
-                "tolerance": 0 
-            }); 
-
-            map.addSource("states", {
-                "type": "geojson", 
-                "data": "/data/states.geojson"
-            }); 
-
             map.addSource("locations", {
                 "type": "geojson", 
                 "data": "/data/locations.geojson"
             }); 
 
-            map.addLayer({
-                "id": "mask-fill", 
-                "type": "fill", 
-                "source": "mask", 
-                "paint": {
-                    "fill-color": "#FFFFFF",
-                    "fill-opacity": 0.5, 
-                },
-            });
-
-            map.addLayer({
-                "id": "states-fill", 
-                "type": "fill", 
-                "source": "states", 
-                "paint": {
-                    "fill-color": "#3A3A3C",
-                    "fill-opacity": 0.25, 
-                },
-            });
-
-            map.addLayer({
-                "id": "states-border", 
-                "type": "line", 
-                "source": "states", 
-                "paint": {
-                    "line-color": "#3A3A3C",
-                    "line-width": 1.5,
-                },
-            });
-
-            map.addLayer({
-                "id": "states-dim",
-                "type": "fill",
-                "source": "states",
-                "paint": {
-                    "fill-color": "#FFFFFF",
-                    "fill-opacity": 0.6,
-                },
-            });
-
-            map.addLayer({
-                "id": "states-highlight",
-                "type": "line",
-                "source": "states",
-                "paint": {
-                    "line-color": "#3A3A3C",
-                    "line-width": 1.5,
-                },
-            });
+            addStateLayers(map);
 
             map.addLayer({
                 "id": "locations-dots", 

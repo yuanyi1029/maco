@@ -10,13 +10,19 @@ A web map of Malaysia with a marker for every school and organization that MACO 
 - Tailwind CSS v4, configured in `src/app/globals.css` (there is no `tailwind.config`)
 - shadcn/ui on Base UI (`base-nova` style, `lucide-react` icons). Components live in `src/components/ui/`, and `cn` comes from the `cn` package
 - MapLibre GL 6 with the OpenFreeMap Positron style (OpenStreetMap data)
+- `@react-pdf/renderer` for the PDF download
 - Font: Inter, loaded in `src/app/layout.tsx` as `--font-inter`
 
 ## Project structure
 
-- `src/app/page.tsx`: the page, holding the state dropdown and the map
+- `src/app/page.tsx`: the page, holding the toolbar and the map. It loads the schools once and passes them down
 - `src/app/map.tsx`: the MapLibre map
+- `src/components/`: our own components, such as `school-search.tsx`, `state-select.tsx` and `pdf-download.tsx`
 - `src/components/ui/`: shadcn components
+- `src/lib/geojson.ts`: loads the schools for use outside the map
+- `src/lib/map-layers.ts`: the map style and state layers, shared by the live map and the PDF
+- `src/lib/map-image.ts`: makes the PDF's map picture with a hidden MapLibre map
+- `src/lib/print-layout.ts`: lays out the printed page for the PDF and its preview
 - `src/data/`: fixed data, such as `states.ts` (the dropdown options)
 - `src/types/`: shared types, such as `state.ts` (`TState`)
 - `public/data/`: GeoJSON files, loaded by URL (e.g. `/data/states.geojson`)
@@ -77,3 +83,14 @@ Use `bun`, not npm, yarn or pnpm.
 - Locations show as dots below zoom 7 (`maxzoom`) and as pins from zoom 7 (`minzoom`). The dots' last `interpolate` stop and the pins' first stop must equal the switch zoom.
 - Rotation and tilting are disabled. Keep `dragRotate`, `pitchWithRotate`, `touchPitch`, `maxPitch: 0` and both `disableRotation()` calls.
 - The starting `center`, `zoom`, `minZoom` and `maxBounds` are tuned for a 1470 × 804 desktop screen. Zoom to states with `fitBounds` and the bounds in `states.ts`, not fixed zooms, so it works on any screen.
+
+## PDF download
+
+- The PDF is always one A4 page: a picture of the map, with the pins and text drawn on top as vectors.
+- `createPrintLayout` in `src/lib/print-layout.ts` works out all positions, in points. `print-preview.tsx` (plain SVG) and `map-pdf.tsx` (react-pdf) only draw its result. Change both together so the preview matches the file.
+- The picture shows only the selected state. Everything outside it is covered in white, and only place names inside it are drawn. The live map fades the surroundings instead.
+- `createMapImage` in `src/lib/map-image.ts` must use the page's `view` and map size, or the pins won't line up with the picture.
+- Load `map-pdf.tsx` with `import()` inside the download handler. Importing it normally adds react-pdf to the first page load.
+- The PDF uses its built-in Helvetica, so it needs no font files. The preview uses the app's Inter.
+- Keep the map credit on the page. The map data's licenses require it.
+- The pins are drawn from `marker.svg`. `PIN` in `src/lib/print-layout.ts` holds its size and where its tip is, so update it if the icon's shape changes.

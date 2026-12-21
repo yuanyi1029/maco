@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ArrowLeftIcon, MapPinIcon, SearchIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,48 +20,24 @@ import {
 } from "@/components/ui/drawer";
 import { states } from "@/data/states";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { countLabel } from "@/lib/utils";
 import type { TLocation } from "@/types/location";
-
-type TLocationFeature = {
-    properties: Omit<TLocation, "coordinates">;
-    geometry: { coordinates: TLocation["coordinates"] };
-};
-
-const loadSchools = async (): Promise<TLocation[]> => {
-    const response = await fetch("/data/locations.geojson");
-
-    if (!response.ok) {
-        throw new Error(`Could not load schools: ${response.status}`);
-    }
-
-    const { features }: { features: TLocationFeature[] } = await response.json();
-
-    return features.map(({ properties, geometry }) => ({
-        ...properties,
-        coordinates: geometry.coordinates,
-    }));
-};
 
 const getStateLabel = (code: number) =>
     states.find((state) => state.value === code)?.label ?? "";
 
-const countLabel = (count: number) => `${count} ${count === 1 ? "school" : "schools"}`;
-
 type TSchoolSearchProps = {
+    schools: TLocation[];
     onSelect: (school: TLocation) => void;
 };
 
-export default function SchoolSearch({ 
-    onSelect 
+export default function SchoolSearch({
+    schools,
+    onSelect
 }: TSchoolSearchProps) {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState("");
-    const [schools, setSchools] = useState<TLocation[]>([]);
     const isMobile = useIsMobile();
-
-    useEffect(() => {
-        loadSchools().then(setSchools).catch(console.error);
-    }, []);
 
     const trimmedQuery = query.trim().toLowerCase();
     const hasQuery = trimmedQuery.length > 0;
