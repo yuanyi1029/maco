@@ -3,20 +3,60 @@
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { MapLibreMap, NavigationControl, Popup, setWorkerUrl } from "maplibre-gl";
 import { useEffect, useRef } from "react";
+import type { TLocation } from '@/types/location';
 import type { TState } from '@/types/state';
-import { MALAYSIA_BOUNDS } from '@/data/states';
+import { MALAYSIA_BOUNDS, MALAYSIA_CODE } from '@/data/states';
 
 setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).toString());
 
+const highlightState = (map: MapLibreMap, code: number) => {
+    const isMalaysia = code === MALAYSIA_CODE;
+
+    map.setFilter("states-dim", isMalaysia
+        ? ["==", ["get", "code_state"], MALAYSIA_CODE]
+        : ["!=", ["get", "code_state"], code]);
+    map.setFilter("states-highlight", ["==", ["get", "code_state"], code]);
+
+    map.setPaintProperty("locations-dots", "circle-opacity",
+        isMalaysia ? 1 : ["case", ["==", ["get", "code_state"], code], 1, 0.2]);
+    map.setPaintProperty("locations-dots", "circle-stroke-opacity",
+        isMalaysia ? 1 : ["case", ["==", ["get", "code_state"], code], 1, 0.2]);
+    map.setPaintProperty("locations-markers", "icon-opacity",
+        isMalaysia ? 1 : ["case", ["==", ["get", "code_state"], code], 1, 0.2]);
+};
+
+const showPopup = (
+    map: MapLibreMap,
+    name: string,
+    coordinates: [number, number],
+    zoom: number
+) => {
+    const pinScale = Math.min(Math.max(0.5 + (zoom - 7) * 0.1, 0.5), 1);
+    const offset = zoom >= 7 ? 42 * pinScale : 6;
+
+    return new Popup({
+        closeButton: false,
+        offset,
+        className: "font-sans font-semibold",
+    })
+        .setLngLat(coordinates)
+        .setText(name)
+        .addTo(map);
+};
+
 type TMapProps = {
     selectedState: TState;
+    selectedLocation: TLocation | null;
 };
 
 export default function Map({
-    selectedState
+    selectedState,
+    selectedLocation
 }: TMapProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const mapRef = useRef<MapLibreMap | null>(null);
+    const popupRef = useRef<Popup | null>(null);
+    const selectedCodeRef = useRef<number>(selectedState.value);
 
     const loadSvg = async (url: string) => {
         const image = new Image();
@@ -34,7 +74,7 @@ export default function Map({
             container: containerRef.current, 
             style: "https://tiles.openfreemap.org/styles/positron", 
             bounds: MALAYSIA_BOUNDS,
-            fitBoundsOptions: { padding: 60 },
+            fitBoundsOptions: { padding: 20 },
             // disable rotation with mouse and any tilt
             dragRotate: false, 
             pitchWithRotate: false, 
@@ -108,10 +148,30 @@ export default function Map({
                 "source": "states", 
                 "paint": {
                     "line-color": "#3A3A3C",
-                    "line-width": 1.5, 
+                    "line-width": 1.5,
                 },
             });
-            
+
+            map.addLayer({
+                "id": "states-dim",
+                "type": "fill",
+                "source": "states",
+                "paint": {
+                    "fill-color": "#FFFFFF",
+                    "fill-opacity": 0.6,
+                },
+            });
+
+            map.addLayer({
+                "id": "states-highlight",
+                "type": "line",
+                "source": "states",
+                "paint": {
+                    "line-color": "#3A3A3C",
+                    "line-width": 1.5,
+                },
+            });
+
             map.addLayer({
                 "id": "locations-dots", 
                 "type": "circle", 
@@ -174,19 +234,10 @@ export default function Map({
                         return;
                     }
 
-                    const pinScale = Math.min(Math.max(0.5 + (map.getZoom() - 7) * 0.1, 0.5), 1);
-                    const offset = layerId === "locations-markers" ? 42 * pinScale : 6;
-                        
-                    const [longitude, latitude] = feature.geometry.coordinates; 
+                    const [longitude, latitude] = feature.geometry.coordinates;
 
-                    new Popup({ 
-                        closeButton: false, 
-                        offset, 
-                        className: "font-sans font-semibold",
-                    })
-                        .setLngLat([longitude, latitude])
-                        .setText(name)
-                        .addTo(map);
+                    popupRef.current?.remove();
+                    popupRef.current = showPopup(map, name, [longitude, latitude], map.getZoom());
                 });
 
                 map.on("mouseenter", layerId, () => {
@@ -197,6 +248,8 @@ export default function Map({
                     map.getCanvas().style.cursor = "";
                 });
             });
+
+            highlightState(map, selectedCodeRef.current);
         });
   
         return () => {
@@ -212,10 +265,26 @@ export default function Map({
             return;
         }
 
-        map.fitBounds(selectedState.bounds, { padding: 60 });
-    }, [selectedState]);
+        selectedCodeRef.current = selectedState.value;
+
+        popupRef.current?.remove();
+        popupRef.current = null;
+
+        if (selectedLocation) {
+            const { name, coordinates } = selectedLocation;
+            map.flyTo({ center: coordinates, zoom: 10 });
+            popupRef.current = showPopup(map, name, coordinates, 10);
+        } else {
+            map.fitBounds(selectedState.bounds, { padding: 20 });
+        }
+
+        if (map.getLayer("states-dim")) {
+            highlightState(map, selectedState.value);
+        }
+    }, [selectedState, selectedLocation]);
 
     return (
-        <div ref={containerRef} className="h-dvh"/>
+        // override MapLibre's CSS on mobile view to move zoom buttons below the search bar 
+        <div ref={containerRef} className="h-dvh max-md:[&_.maplibregl-ctrl-top-right]:top-12!"/>
     )
 }
